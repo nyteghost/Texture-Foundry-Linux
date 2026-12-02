@@ -4,7 +4,6 @@ from __future__ import annotations
 import atexit
 import hashlib
 import json
-import msvcrt
 from pathlib import Path
 import queue
 import subprocess
@@ -12,6 +11,8 @@ import tempfile
 import threading
 
 import numpy as np
+
+from .platform_support import lock_first_byte, ncnn_runner, ncnn_runner_name
 
 
 def _hash(path: Path) -> str:
@@ -23,14 +24,14 @@ def validate_artifacts(root: Path) -> tuple[dict, str]:
     manifest = json.loads((root / "config/ncnn_models.json").read_text())
     if manifest.get("schema_version") != 1 or set(manifest.get("models", {})) != {"pbrify", "hdcube3", "texturedat2"}:
         raise RuntimeError("Invalid official Vulkan model manifest.")
-    executable = root / "tools/ncnn/tf-ncnn.exe"
+    executable = ncnn_runner(root)
     if not executable.is_file():
         raise FileNotFoundError(f"Vulkan runner missing: {executable}. Build native/ncnn; no fallback was performed.")
     runtime_hash = _hash(executable)
     runtime_manifest = root / "config/ncnn_runtime.json"
     if runtime_manifest.exists():
         runtime = json.loads(runtime_manifest.read_text(encoding="utf-8-sig"))
-        if runtime.get("schema_version") != 1 or "tf-ncnn.exe" not in runtime.get("files", {}):
+        if runtime.get("schema_version") != 1 or ncnn_runner_name() not in runtime.get("files", {}):
             raise RuntimeError("Invalid Default Model runtime manifest.")
         for name, pin in runtime["files"].items():
             if Path(name).name != name or "/" in name or "\\" in name:
@@ -70,7 +71,7 @@ def _clean_abandoned() -> None:
             if any(p.name not in allowed or p.is_symlink() or not p.is_file() for p in children):
                 continue
             with (path / ".owner").open("r+b") as owner:
-                msvcrt.locking(owner.fileno(), msvcrt.LK_NBLCK, 1)
+                lock_first_byte(owner)
                 for child in children:
                     if child.name != ".owner":
                         child.unlink()
@@ -81,7 +82,7 @@ def _clean_abandoned() -> None:
 
 
 def probe(root: Path, device: int) -> dict:
-    result = subprocess.run([str(root / "tools/ncnn/tf-ncnn.exe"), str(device), "--probe"],
+    result = subprocess.run([str(ncnn_runner(root)), str(device), "--probe"],
                             capture_output=True, text=True, timeout=30,
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if result.returncode:
@@ -126,11 +127,11 @@ class NativeSession:
         self.owner.write(b"1")
         self.owner.flush()
         self.owner.seek(0)
-        msvcrt.locking(self.owner.fileno(), msvcrt.LK_NBLCK, 1)
+        lock_first_byte(self.owner)
         self.stderr = open(Path(self.directory.name) / "stderr.log", "w+")
         self.responses = queue.Queue()
         self.process = subprocess.Popen(
-            [str(self.root / "tools/ncnn/tf-ncnn.exe"), str(self.device), "--service"],
+            [str(self.ncnn_runner(root)), str(self.device), "--service"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.stderr,
             text=True, encoding="utf-8", bufsize=1,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),

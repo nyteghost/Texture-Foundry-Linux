@@ -2896,13 +2896,5 @@ public sealed partial class FederatedLibrary
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
 
     private static bool TryCreateHardLink(string destination, string source) =>
-        OperatingSystem.IsWindows() && CreateHardLink(destination, source, IntPtr.Zero);
-
-    [DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW", CharSet = CharSet.Unicode,
-        SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CreateHardLink(
-        string fileName,
-        string existingFileName,
-        IntPtr securityAttributes);
+        PlatformLinks.TryCreateHardLink(destination, source);
 }

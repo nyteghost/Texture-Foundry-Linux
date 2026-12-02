@@ -169,10 +169,6 @@ public static class FederatedLibraryRelocation
 
     private static int RetargetJunctions(string newRoot, string oldRoot)
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return 0;
-        }
         var oldGenerations = Path.Combine(oldRoot, "views", "generations");
         var newGenerations = Path.Combine(newRoot, "views", "generations");
         var junctions = new ManagedJunctionService();

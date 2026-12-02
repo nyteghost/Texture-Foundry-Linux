@@ -1,5 +1,7 @@
 # FFXI Texture Foundry
 
+> **Linux fork.** This is a Linux port in progress. See [LINUX.md](LINUX.md) for what works, setup, and what's next.
+
 Make your own HD texture packs for Final Fantasy XI.
 
 Texture Foundry upscales the game's textures with AI models on your own PC and turns the results

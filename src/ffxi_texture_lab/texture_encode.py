@@ -8,6 +8,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from .platform_support import existing_output, tool_argument, tool_environment, tool_launch
 from .dat_writer import BLOCK_ALIGNMENT, BLOCK_SIZE_UNITS_MASK, DatBlock, DatFormatError
 from .extract_dat import (
     B1_PIXEL_PAYLOAD_OFFSET,
@@ -967,7 +968,7 @@ def texconv_dxt_command(
     if texture_format not in {"DXT1", "DXT3"}:
         raise ValueError(f"texconv path only supports DXT1/DXT3, not {texture_format}")
     return [
-        str(texconv.resolve()),
+        *tool_launch(texconv),
         "-nologo",
         "-y",
         "-f",
@@ -979,8 +980,8 @@ def texconv_dxt_command(
         "-bc",
         "u",
         "-o",
-        str(output_dir.resolve()),
-        str(source_png.resolve()),
+        tool_argument(texconv, output_dir),
+        tool_argument(texconv, source_png),
     ]
 
 
@@ -1002,12 +1003,13 @@ def encode_png_to_dds(
         texture_format,
         mipmaps=mipmaps,
     )
-    completed = subprocess.run(command, capture_output=True, text=True, check=False)
+    completed = subprocess.run(command, capture_output=True, text=True, check=False,
+                               env=tool_environment(texconv))
     if completed.returncode != 0:
         raise RuntimeError(
             f"texconv failed for {source_png}:\n{completed.stdout}\n{completed.stderr}"
         )
-    output = output_dir / f"{source_png.stem}.DDS"
+    output = existing_output(output_dir / f"{source_png.stem}.DDS")
     if not output.is_file():
         raise RuntimeError(f"texconv reported success but did not create {output}")
     return output, parse_dds(output.read_bytes())
@@ -1048,7 +1050,8 @@ def encode_pngs_to_dds(
             texture_format,
             mipmaps=mipmaps,
         )
-        completed = subprocess.run(command, capture_output=True, text=True, check=False)
+        completed = subprocess.run(command, capture_output=True, text=True, check=False,
+                               env=tool_environment(texconv))
         if completed.returncode != 0:
             raise RuntimeError(
                 f"texconv failed for {len(sources)} {texture_format} textures:\n"
@@ -1056,7 +1059,7 @@ def encode_pngs_to_dds(
             )
     result: dict[Path, tuple[Path, DdsImage]] = {}
     for source in sources:
-        output = output_dir / f"{source.stem}.DDS"
+        output = existing_output(output_dir / f"{source.stem}.DDS")
         if not output.is_file():
             raise RuntimeError(f"texconv reported success but did not create {output}")
         result[source] = (output, parse_dds(output.read_bytes()))

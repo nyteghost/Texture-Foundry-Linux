@@ -24,6 +24,8 @@ MINIMUM_PYTHON = (3, 11)
 # only converts and imports models (requirements-cuda.txt / requirements-directml.txt).
 EXPECTED_TORCH = {"cuda": "2.13.0+cu130", "directml": "2.13.0"}
 EXPECTED_TORCHVISION = {"cuda": "0.28.0+cu130", "directml": "0.28.0"}
+# DirectML exists only on Windows; Linux runs the CUDA route, so scripts/setup-linux.sh leaves these out.
+WINDOWS_ONLY_PACKAGES = frozenset({"onnxruntime-directml"})
 EXPECTED_TEXCONV_SHA256 = "dcfdec10244e02cf5037fba089c55fb7e1326b1c8181742d77d15fa5cb5eef06"
 EXPECTED_PBRIFY_SIZE = 139_793_020
 EXPECTED_PBRIFY_SHA256 = "a00fa50116895a9b766aeb012edad0a14d66f3afda65539efc0f6fc28c991ba2"
@@ -50,6 +52,8 @@ def _required_packages(project_root: Path) -> dict[str, str]:
         if "==" not in line:
             raise ValueError(f"The setup preflight requires an exact package pin: {line}")
         name, version = line.split("==", 1)
+        if os.name != "nt" and name.strip().lower() in WINDOWS_ONLY_PACKAGES:
+            continue
         required[name.strip()] = version.strip()
     # PyTorch comes from its own index (CUDA) or PyPI (CPU, beside DirectML), so it is pinned here for the
     # build this installation was set up for.
@@ -75,6 +79,19 @@ def package_mismatches(
         if actual != expected:
             mismatches.append(f"{name} is {actual}; expected {expected}")
     return mismatches
+
+
+def _wine_issue() -> str | None:
+    """Off Windows the pinned texconv.exe runs through Wine; None when Wine is there (or on Windows)."""
+    if os.name == "nt":
+        return None
+    from .platform_support import WINE_ENV, wine_command
+
+    wine = wine_command()[0]
+    if shutil.which(wine) is None:
+        return (f"Wine ({wine}) was not found on PATH; Linux runs the pinned texconv.exe through Wine. "
+                f"Install Wine or set {WINE_ENV}.")
+    return None
 
 
 def _dotnet_version() -> tuple[str | None, str | None]:
@@ -185,6 +202,9 @@ def _collect_vulkan(root: Path, game_root: Path | None, require_dotnet: bool, de
     tool = root / "tools/texconv.exe"
     if not tool.is_file() or _sha256(tool) != EXPECTED_TEXCONV_SHA256:
         issues.append("The required texconv tool is missing or damaged; reinstall Texture Foundry.")
+    wine_issue = _wine_issue()
+    if wine_issue:
+        issues.append(wine_issue)
     if game_root is not None:
         issue = _game_root_issue(game_root)
         if issue:
@@ -323,7 +343,11 @@ def collect_environment(
     texconv_sha256 = _sha256(texconv) if texconv.is_file() else None
     texconv_valid = texconv_sha256 == EXPECTED_TEXCONV_SHA256
     if not texconv_valid:
-        issues.append("The pinned texconv.exe is missing or has the wrong hash; run setup with -DownloadTexconv")
+        issues.append("The pinned texconv.exe is missing or has the wrong hash; run setup with "
+                      + ("-DownloadTexconv" if os.name == "nt" else "scripts/setup-linux.sh --texconv"))
+    wine_issue = _wine_issue()
+    if wine_issue:
+        issues.append(wine_issue)
 
     game_root_text = str(game_root.resolve()) if game_root is not None else None
     if game_root is not None:

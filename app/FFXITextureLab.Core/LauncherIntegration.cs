@@ -130,8 +130,9 @@ public static partial class LauncherIntegration
             var relative = string.IsNullOrWhiteSpace(connection.ConfigRelativePath)
                 ? Path.Combine("config", "pivot", "pivot.ini")
                 : connection.ConfigRelativePath;
-            var config = Path.GetFullPath(Path.Combine(root, relative));
-            var pivotPlugin = Path.Combine(root, "polplugins", "pivot.dll");
+            // (MatchExistingCase: Wine finds these case-insensitively on Linux; nothing changes on Windows.)
+            var config = WinePaths.MatchExistingCase(Path.GetFullPath(Path.Combine(root, relative)));
+            var pivotPlugin = WinePaths.MatchExistingCase(Path.Combine(root, "polplugins", "pivot.dll"));
             if (!File.Exists(pivotPlugin) || !File.Exists(config))
             {
                 return new LauncherDiagnostic(connection, LauncherDiagnosticCode.MissingXipivot,
@@ -158,11 +159,11 @@ public static partial class LauncherIntegration
                 "XIPivot is ready", "Texture Foundry can use this Ashita connection.", endpoint);
         }
 
-        var addonRoot = Path.Combine(root, "addons", "XIPivot");
-        var windowerConfig = Path.Combine(addonRoot, "data", "settings.xml");
-        var windowerOverlayRoot = Path.Combine(addonRoot, "data", "DATs");
-        if (!File.Exists(Path.Combine(addonRoot, "XIPivot.lua")) ||
-            !File.Exists(Path.Combine(addonRoot, "libs", "_XIPivot.dll")) ||
+        var addonRoot = WinePaths.MatchExistingCase(Path.Combine(root, "addons", "XIPivot"));
+        var windowerConfig = WinePaths.MatchExistingCase(Path.Combine(addonRoot, "data", "settings.xml"));
+        var windowerOverlayRoot = WinePaths.MatchExistingCase(Path.Combine(addonRoot, "data", "DATs"));
+        if (!File.Exists(WinePaths.MatchExistingCase(Path.Combine(addonRoot, "XIPivot.lua"))) ||
+            !File.Exists(WinePaths.MatchExistingCase(Path.Combine(addonRoot, "libs", "_XIPivot.dll"))) ||
             !File.Exists(windowerConfig) || !Directory.Exists(windowerOverlayRoot))
         {
             return new LauncherDiagnostic(connection, LauncherDiagnosticCode.MissingXipivot,
@@ -217,6 +218,10 @@ public static partial class LauncherIntegration
             foreach (Match match in AbsoluteWindowsPathRegex().Matches(text))
             {
                 var candidate = match.Value.Trim().Trim('"', '\'');
+                if (!OperatingSystem.IsWindows())
+                {
+                    candidate = WinePaths.ToUnix(candidate, WinePaths.FindPrefix(launcherRoot)) ?? candidate;
+                }
                 if (Directory.Exists(candidate))
                 {
                     yield return candidate;
@@ -239,9 +244,7 @@ public static partial class LauncherIntegration
             throw new InvalidDataException("Ashita XIPivot's configuration does not contain root_path.");
         }
         var value = line[(line.IndexOf('=') + 1)..].Trim();
-        return Path.GetFullPath(Path.IsPathRooted(value)
-            ? value
-            : Path.Combine(Path.GetDirectoryName(configurationPath)!, value));
+        return WinePaths.ResolveConfiguredPath(value, Path.GetDirectoryName(configurationPath)!);
     }
 
     [GeneratedRegex("""[A-Za-z]:\\[^\r\n<>"]+""", RegexOptions.CultureInvariant)]

@@ -98,6 +98,7 @@ def test_collect_environment_reports_a_ready_current_runtime(tmp_path: Path, mon
     )
     monkeypatch.setattr(environment_check, "package_mismatches", lambda _root: [])
     monkeypatch.setattr(environment_check, "_dotnet_version", lambda: ("10.0.302", None))
+    monkeypatch.setattr(environment_check, "_wine_issue", lambda: None)
     monkeypatch.setattr(
         environment_check,
         "_torch_details",
@@ -158,6 +159,7 @@ def test_collect_environment_accepts_complete_directml_routed_model_set(
     )
     monkeypatch.setattr(environment_check, "package_mismatches", lambda _root: [])
     monkeypatch.setattr(environment_check, "_dotnet_version", lambda: ("10.0.302", None))
+    monkeypatch.setattr(environment_check, "_wine_issue", lambda: None)
     monkeypatch.setattr(
         environment_check,
         "_torch_details",

@@ -95,7 +95,12 @@ def _memory(adapter: ctypes.c_void_p) -> list[_MemoryInfo | None]:
 
 
 def list_adapters() -> list[Adapter]:
-    """Every adapter DXGI reports, in DirectML's device-id order. Empty when DXGI is unavailable."""
+    """Every adapter DXGI reports, in DirectML's device-id order. Empty when DXGI is unavailable.
+
+    DXGI and DirectML are Windows-only, so off Windows this is always empty and the CUDA route picks the card.
+    """
+    if os.name != "nt":
+        return []
     try:
         dxgi = ctypes.WinDLL("dxgi")
     except OSError:

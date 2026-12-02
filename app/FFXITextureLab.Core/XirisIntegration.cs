@@ -37,6 +37,10 @@ public static class XirisIntegration
         {
             return Directory.Exists(folder) && Directory.EnumerateFiles(folder, "*.dll").Any(path =>
             {
+                if (!OperatingSystem.IsWindows())
+                {
+                    return NamesXirisInVersionResource(path);
+                }
                 var info = FileVersionInfo.GetVersionInfo(path);
                 return info.ProductName == "XIris" && info.CompanyName == "KraturLabs";
             });
@@ -75,11 +79,47 @@ public static class XirisIntegration
                 if (equals > 0 && line[..equals].Trim().Equals("native.material_pack", StringComparison.OrdinalIgnoreCase))
                 {
                     var value = line[(equals + 1)..].Trim().TrimEnd('\\', '/');
-                    if (value.Length > 0) return Path.GetFullPath(Path.Combine(folder, value));
+                    if (value.Length > 0) return WinePaths.ResolveConfiguredPath(value, folder);
                 }
             }
         }
         return Path.Combine(folder, "materials");
+    }
+
+    /// <summary>Off Windows, FileVersionInfo can't read a native DLL's version resource, so look for the resource's
+    /// own strings: "ProductName" = "XIris" and "CompanyName" = "KraturLabs", stored as UTF-16 key/value pairs
+    /// (each value starts on a 4-byte boundary after its key, so allow up to 3 bytes of padding).</summary>
+    private static bool NamesXirisInVersionResource(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (info.Length > 256L * 1024 * 1024) return false;
+            var bytes = File.ReadAllBytes(path);
+            return HasVersionString(bytes, "ProductName", "XIris") && HasVersionString(bytes, "CompanyName", "KraturLabs");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static bool HasVersionString(byte[] bytes, string key, string value)
+    {
+        var keyBytes = System.Text.Encoding.Unicode.GetBytes(key + "\0");
+        var valueBytes = System.Text.Encoding.Unicode.GetBytes(value + "\0");
+        var span = bytes.AsSpan();
+        for (var start = 0; ;)
+        {
+            var found = span[start..].IndexOf(keyBytes);
+            if (found < 0) return false;
+            var after = start + found + keyBytes.Length;
+            for (var padding = 0; padding <= 3 && after + padding + valueBytes.Length <= bytes.Length; padding++)
+            {
+                if (span.Slice(after + padding, valueBytes.Length).SequenceEqual(valueBytes)) return true;
+            }
+            start = after;
+        }
     }
 
     public static XirisInstall Inspect(string folder, string ourPack, string? gameRoot = null)

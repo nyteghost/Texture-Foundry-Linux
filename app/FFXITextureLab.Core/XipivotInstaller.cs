@@ -399,8 +399,8 @@ public sealed class XipivotInstaller
         {
             var candidates = new[]
             {
-                Path.Combine(current.FullName, "config", "pivot", "pivot.ini"),
-                Path.Combine(current.FullName, "Ashita", "config", "pivot", "pivot.ini"),
+                WinePaths.MatchExistingCase(Path.Combine(current.FullName, "config", "pivot", "pivot.ini")),
+                WinePaths.MatchExistingCase(Path.Combine(current.FullName, "Ashita", "config", "pivot", "pivot.ini")),
             };
             var candidate = candidates.FirstOrDefault(File.Exists);
             if (candidate is not null)
@@ -507,9 +507,7 @@ public sealed class XipivotInstaller
             throw new InvalidDataException("pivot.ini does not contain root_path.");
         }
         var value = line[(line.IndexOf('=') + 1)..].Trim();
-        return Path.GetFullPath(Path.IsPathRooted(value)
-            ? value
-            : Path.Combine(Path.GetDirectoryName(pivotIni)!, value));
+        return WinePaths.ResolveConfiguredPath(value, Path.GetDirectoryName(pivotIni)!);
     }
 
     private static string ActivateOverlay(string text, string overlayName)

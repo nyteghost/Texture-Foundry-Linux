@@ -256,7 +256,10 @@ namespace FFXITextureLab.Core
         public static string ResolvePython(string release)
         {
             if (!File.Exists(Path.Combine(release, "texturelab.runtime.json")))
-                return Path.Combine(Path.GetFullPath(release), ".venv", "Scripts", "python.exe");
+                // (Environment.OSVersion: setup.ps1 also compiles this file with Windows PowerShell's older C#.)
+                return Environment.OSVersion.Platform == PlatformID.Win32NT
+                    ? Path.Combine(Path.GetFullPath(release), ".venv", "Scripts", "python.exe")
+                    : Path.Combine(Path.GetFullPath(release), ".venv", "bin", "python");
             using (PackagedEnvironment env = new PackagedEnvironment(release))
             {
                 if (!Directory.Exists(env.Root)) throw new IOException("Texture Foundry runtime is not installed. Run the installer.");

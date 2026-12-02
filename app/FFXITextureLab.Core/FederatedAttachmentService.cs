@@ -49,10 +49,6 @@ public sealed class ManagedJunctionService
 
     public void Create(string linkPath, string targetPath)
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            throw new PlatformNotSupportedException("Managed XIPivot junctions require Windows.");
-        }
         var link = Path.GetFullPath(linkPath);
         var target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetPath));
         if (!Directory.Exists(target))
@@ -63,9 +59,16 @@ public sealed class ManagedJunctionService
         {
             throw new IOException($"The managed junction path is already occupied: {link}");
         }
+        Directory.CreateDirectory(Path.GetDirectoryName(link)!);
+        if (!OperatingSystem.IsWindows())
+        {
+            // Linux: a symbolic link takes a junction's place; Wine follows it for XIPivot and XIris.
+            PlatformLinks.CreateUnixDirectoryLink(link, target);
+            Verify(link, target);
+            return;
+        }
         RejectCmdMetacharacters(link);
         RejectCmdMetacharacters(target);
-        Directory.CreateDirectory(Path.GetDirectoryName(link)!);
         var start = new ProcessStartInfo
         {
             FileName = Environment.GetEnvironmentVariable("COMSPEC") ?? "cmd.exe",
@@ -792,6 +795,22 @@ public sealed class FederatedAttachmentService(
         {
             "pol", "xiloader", "bootloader", "ashita", "windower",
         };
+        if (OperatingSystem.IsLinux())
+        {
+            // Under Wine these are Wine processes: find them by the Windows program each one runs.
+            foreach (var program in WinePaths.RunningWindowsPrograms(known))
+            {
+                var executable = program.ExecutablePath ??
+                    throw new InvalidOperationException(
+                        $"Close {program.Name} before changing XIPivot; its executable path could not be verified.");
+                if (IsInside(executable, gameFamilyRoot) || IsInside(executable, launcher))
+                {
+                    throw new InvalidOperationException(
+                        $"Close {program.Name} for this game before changing its Texture Foundry pack.");
+                }
+            }
+            return;
+        }
         foreach (var process in Process.GetProcesses().Where(item => known.Contains(item.ProcessName)))
         {
             using (process)
@@ -929,9 +948,7 @@ public sealed class FederatedAttachmentService(
             return false;
         }
         var value = line[(line.IndexOf('=') + 1)..].Trim();
-        var overlayRoot = Path.GetFullPath(Path.IsPathRooted(value)
-            ? value
-            : Path.Combine(Path.GetDirectoryName(pivotIni)!, value));
+        var overlayRoot = WinePaths.ResolveConfiguredPath(value, Path.GetDirectoryName(pivotIni)!);
         endpoint = new XipivotEndpoint(LauncherKind.Ashita, launcherRoot, pivotIni, overlayRoot);
         return true;
     }

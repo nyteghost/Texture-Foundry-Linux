@@ -18,6 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .platform_support import existing_output, tool_argument, tool_environment, tool_launch, venv_python_hint
 from .extract_dat import BLOCK_HEADER_SIZE, BLOCK_PADDING, decode_dxt, scan_texture_blocks
 
 # A map type's recipe. A newer recipe for a type leaves maps made with an older one in place until someone asks
@@ -603,11 +604,13 @@ def write_xiris_pack(root: Path, texconv: Path) -> int:
     with tempfile.TemporaryDirectory(prefix="tf-xiris-") as scratch:
         for start in range(0, len(todo), 100):   # (a hundred files a texconv run, inside the command line's limit)
             batch = todo[start:start + 100]
-            subprocess.run([str(texconv), "-nologo", "-y", "-f", "BC5_UNORM", "-o", scratch] +
-                           [str(store.path(key, "normal")) for key in batch], check=True, capture_output=True,
+            subprocess.run([*tool_launch(texconv), "-nologo", "-y", "-f", "BC5_UNORM", "-o",
+                            tool_argument(texconv, Path(scratch))] +
+                           [tool_argument(texconv, store.path(key, "normal")) for key in batch], check=True,
+                           capture_output=True, env=tool_environment(texconv),
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             for key in batch:
-                dds = Path(scratch, f"{key}.dds").read_bytes()
+                dds = existing_output(Path(scratch, f"{key}.dds")).read_bytes()
                 height, width = struct.unpack_from("<II", dds, 12)
                 if dds[:4] != b"DDS " or dds[84:88] != b"BC5U":
                     raise RuntimeError(f"texconv did not write a BC5 normal map for {key}.")
@@ -690,7 +693,7 @@ def default_directml_graph() -> Path:
     if not path.is_file() or not path.with_name(path.name + ".data").is_file():
         raise FileNotFoundError(
             "The normal-map model isn't downloaded yet. Tick Make normal maps again to download it, or run: "
-            ".venv\\Scripts\\python.exe -m ffxi_texture_lab.download_models --only normal-maps")
+            f"{venv_python_hint()} -m ffxi_texture_lab.download_models --only normal-maps")
     return path
 
 
@@ -699,5 +702,5 @@ def default_model_path() -> Path:
     if not path.is_file():
         raise FileNotFoundError(
             "The normal-map model isn't downloaded yet. Tick Make normal maps again to download it, or run: "
-            ".venv\\Scripts\\python.exe -m ffxi_texture_lab.download_models --only normal-maps")
+            f"{venv_python_hint()} -m ffxi_texture_lab.download_models --only normal-maps")
     return path

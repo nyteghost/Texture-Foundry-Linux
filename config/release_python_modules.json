@@ -36,6 +36,7 @@
     "ncnn_vulkan.py",
     "normal_maps.py",
     "onnx_export.py",
+    "platform_support.py",
     "policy_routing.py",
     "texture_encode.py",
     "texture_review_template.py",

@@ -48,6 +48,9 @@ public sealed class PackagedEnvironmentTests
     public void SourceWorkerRetainsCheckoutLocalPython()
     {
         var root = Path.Combine(Path.GetTempPath(), "source-" + Guid.NewGuid().ToString("N"));
-        Assert.Equal(Path.Combine(root, ".venv", "Scripts", "python.exe"), PackagedEnvironment.ResolvePython(root));
+        var expected = OperatingSystem.IsWindows()
+            ? Path.Combine(root, ".venv", "Scripts", "python.exe")
+            : Path.Combine(root, ".venv", "bin", "python");
+        Assert.Equal(expected, PackagedEnvironment.ResolvePython(root));
     }
 }

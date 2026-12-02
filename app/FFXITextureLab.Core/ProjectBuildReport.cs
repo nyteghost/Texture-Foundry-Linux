@@ -361,19 +361,11 @@ public sealed class ProjectPackBuilder
 
     private static bool MaterializeCombinedDat(string source, string destination)
     {
-        if (OperatingSystem.IsWindows() && CreateHardLink(destination, source, IntPtr.Zero))
+        if (PlatformLinks.TryCreateHardLink(destination, source))
         {
             return true;
         }
         File.Copy(source, destination, false);
         return false;
     }
-
-    [DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW", CharSet = CharSet.Unicode,
-        SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CreateHardLink(
-        string fileName,
-        string existingFileName,
-        IntPtr securityAttributes);
 }
